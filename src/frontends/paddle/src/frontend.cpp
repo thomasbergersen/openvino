@@ -379,6 +379,16 @@ bool FrontEnd::supported_impl(const std::vector<ov::Any>& variants) const {
             FRONT_END_GENERAL_CHECK(util::file_exists(model_path), "Could not open the file: ", model_path);
         } else {
             FRONT_END_GENERAL_CHECK(util::file_exists(model_path), "Could not open the file: ", model_path);
+            if (model_path.extension() == ".json") {
+                std::ifstream model_str(model_path, std::ios::binary);
+                if (!model_str.is_open()) {
+                    return false;
+                }
+
+                std::string header(2048, '\0');
+                model_str.read(&header[0], 2048);
+                return header.find("\"program\":") != std::string::npos;
+            }
             if (model_path.extension() != ".pdmodel") {
                 return false;
             }

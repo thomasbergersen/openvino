@@ -12,6 +12,7 @@
 #include "decoder_proto.hpp"
 #include "framework.pb.h"
 #include "input_model.hpp"
+#include "json_to_proto.hpp"
 #include "openvino/core/log_util.hpp"
 #include "openvino/core/memory_util.hpp"
 #include "openvino/frontend/paddle/node_context.hpp"
@@ -20,6 +21,7 @@
 #include "openvino/util/file_util.hpp"
 #include "paddle_utils.hpp"
 #include "place.hpp"
+
 
 namespace ov {
 namespace frontend {
@@ -191,6 +193,10 @@ bool is_pdmodel(const std::filesystem::path& path) {
     return path.extension() == ".pdmodel";
 }
 
+bool is_json_model(const std::filesystem::path& path) {
+    return path.extension() == ".json";
+}
+
 std::filesystem::path get_model_path(std::filesystem::path model_file, std::ifstream* weights_stream) {
     if (is_pdmodel(model_file)) {
         auto weights_file = model_file;
@@ -198,6 +204,10 @@ std::filesystem::path get_model_path(std::filesystem::path model_file, std::ifst
         weights_stream->open(weights_file, std::ios::binary);
         // Don't throw error if file isn't opened
         // It may mean that model don't have constants
+    } else if (is_json_model(model_file)) {
+        auto weights_file = model_file;
+        weights_file.replace_extension(".pdiparams");
+        weights_stream->open(weights_file, std::ios::binary);
     } else {
         model_file = model_file / "__model__";
     }
@@ -394,10 +404,19 @@ InputModel::InputModelImpl::InputModelImpl(const std::filesystem::path& path,
       m_input_model(input_model),
       m_telemetry(telemetry) {
     std::ifstream weights_stream;
-    std::ifstream pb_stream(get_model_path(path, &weights_stream), std::ios::in | std::ifstream::binary);
 
-    FRONT_END_GENERAL_CHECK(pb_stream && pb_stream.is_open(), "Could not open the file: ", path);
-    FRONT_END_GENERAL_CHECK(m_fw_ptr->ParseFromIstream(&pb_stream), "Model can't be parsed");
+    if (is_json_model(path)) {
+        // PP-OCRv5 / PIR JSON format: convert JSON to ProgramDesc in memory.
+        // get_model_path handles opening the weights stream for .json paths
+        auto model_path = get_model_path(path, &weights_stream);
+        std::ifstream json_stream(model_path, std::ios::in);
+        FRONT_END_GENERAL_CHECK(json_stream && json_stream.is_open(), "Could not open the JSON model file: ", path);
+        m_fw_ptr = paddle::json_to_program_desc(json_stream);
+    } else {
+        std::ifstream pb_stream(get_model_path(path, &weights_stream), std::ios::in | std::ifstream::binary);
+        FRONT_END_GENERAL_CHECK(pb_stream && pb_stream.is_open(), "Could not open the file: ", path);
+        FRONT_END_GENERAL_CHECK(m_fw_ptr->ParseFromIstream(&pb_stream), "Model can't be parsed");
+    }
     // According to Paddle, the saved model has the framework version
     // For example Paddle 2.1.0 is encoded as 2001000. 0 means the latest framework.
     // https://github.com/paddle/Paddle/blob/develop/cmake/version.cmake
@@ -407,7 +426,7 @@ InputModel::InputModelImpl::InputModelImpl(const std::filesystem::path& path,
         version >= 2000000 || version == 0,
         "[Frontend]Only Support Paddle greater than 2.0.0, current version " + std::to_string(version));
     load_places();
-    if (is_pdmodel(path)) {
+    if (is_pdmodel(path) || is_json_model(path)) {
         load_consts(&weights_stream);
     } else {
         load_consts(path);
