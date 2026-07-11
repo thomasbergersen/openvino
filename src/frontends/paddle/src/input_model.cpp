@@ -194,7 +194,7 @@ bool is_pdmodel(const std::filesystem::path& path) {
 }
 
 bool is_json_model(const std::filesystem::path& path) {
-    return path.extension() == ".json";
+    return ov::util::to_lower(ov::util::path_to_string(path.extension())) == ".json";
 }
 
 std::filesystem::path get_model_path(std::filesystem::path model_file, std::ifstream* weights_stream) {

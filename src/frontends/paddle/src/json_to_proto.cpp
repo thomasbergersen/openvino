@@ -118,7 +118,7 @@ static VarType_Type type_tag_to_proto(const std::string& tag) {
     auto it = m.find(tag);
     if (it != m.end())
         return it->second;
-    // Unknown type tag — fall back to FP32; this is safe for most cases
+    // Unknown type tag: fall back to FP32 for compatibility with partially described PIR values.
     return VarType_Type_FP32;
 }
 
@@ -141,7 +141,9 @@ static const std::map<std::string, std::vector<std::string>>& op_input_names() {
         {"multiply", {"X", "Y"}},
         {"divide", {"X", "Y"}},
         {"elementwise_add", {"X", "Y"}},
+        {"elementwise_sub", {"X", "Y"}},
         {"elementwise_mul", {"X", "Y"}},
+        {"elementwise_div", {"X", "Y"}},
         {"reshape", {"X", "ShapeTensor"}},
         {"reshape2", {"X", "ShapeTensor"}},
         {"concat", {"X"}},
@@ -193,7 +195,9 @@ static const std::map<std::string, std::vector<std::string>>& op_output_names() 
         {"scale", {"Out"}},
         {"swish", {"Out"}},
         {"elementwise_add", {"Out"}},
+        {"elementwise_sub", {"Out"}},
         {"elementwise_mul", {"Out"}},
+        {"elementwise_div", {"Out"}},
         {"flatten_contiguous_range", {"Out"}},
         {"flatten2", {"Out", "XShape"}},
         {"matmul_v2", {"Out"}},
